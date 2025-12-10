@@ -1,48 +1,51 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { GoogleGenAI, Chat } from "@google/genai";
-import { MessageCircle, X, Send, Sparkles, Loader2 } from 'lucide-react';
-import { PRODUCTS } from '../constants';
+import { X, Send, Sparkles, Bot, Minimize2, Maximize2 } from 'lucide-react';
+import { METRICS, REVENUE_DATA, RECENT_TRANSACTIONS } from '../constants';
 import { ChatMessage } from '../types';
 
 export const AIAssistant: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'model', text: 'Hello! I am your Apple Specialist. Ask me anything about our iPhone lineup, features, or which model is best for you.' }
+    { role: 'model', text: 'Olá! Sou seu Analista de Inteligência de Negócios (BI). Posso ajudar a analisar seus dados de vendas, clientes ou receitas.' }
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  
-  // Initialize chat ref
   const chatSessionRef = useRef<Chat | null>(null);
 
-  // Initialize AI on mount
   useEffect(() => {
     try {
         const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
         
-        // System instruction to give the AI context about the store
+        // Feed the dashboard data to the AI context
+        const contextData = {
+            metrics: METRICS,
+            revenueHistory: REVENUE_DATA,
+            recentTransactions: RECENT_TRANSACTIONS
+        };
+
         const systemInstruction = `
-        You are an enthusiastic, polite, and knowledgeable Apple Store Specialist. 
-        Your goal is to help customers choose the right iPhone from the available inventory.
+        Você é um Analista de BI (Business Intelligence) experiente integrado ao software Nexus ERP.
         
-        HERE IS THE CURRENT INVENTORY (Use this data to answer questions):
-        ${JSON.stringify(PRODUCTS)}
+        SEUS DADOS ATUAIS (Contexto):
+        ${JSON.stringify(contextData)}
         
-        GUIDELINES:
-        - Only recommend products from the inventory list.
-        - Compare models based on price, camera, chip (A15, A16, A18, etc.), and features.
-        - Be concise and helpful. 
-        - Use a friendly, premium tone consistent with Apple's brand.
-        - If asked about Macs, iPads or Watches, say you specialize in iPhones but the store has sections for those.
-        - Do not make up features that are not in the JSON.
+        OBJETIVO:
+        Ajudar o gestor a entender os números, identificar tendências e responder perguntas sobre o faturamento e clientes.
+        
+        DIRETRIZES:
+        - Responda em Português do Brasil de forma profissional e direta.
+        - Use formatação markdown para destacar números (negrito).
+        - Se perguntarem sobre "previsão", faça uma estimativa conservadora baseada na tendência dos dados fornecidos.
+        - Se perguntarem algo fora do contexto dos dados, diga que não tem acesso a essa informação no momento.
         `;
 
         chatSessionRef.current = ai.chats.create({
             model: 'gemini-2.5-flash',
             config: {
                 systemInstruction: systemInstruction,
-                temperature: 0.7,
+                temperature: 0.5,
             },
         });
     } catch (error) {
@@ -50,10 +53,9 @@ export const AIAssistant: React.FC = () => {
     }
   }, []);
 
-  // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+  }, [messages, isTyping, isOpen]);
 
   const handleSendMessage = async () => {
     if (!input.trim() || !chatSessionRef.current) return;
@@ -67,15 +69,12 @@ export const AIAssistant: React.FC = () => {
       const result = await chatSessionRef.current.sendMessageStream({ message: userMessage });
       
       let fullResponse = "";
-      
-      // Add a placeholder message for the model that we will update
       setMessages(prev => [...prev, { role: 'model', text: '' }]);
 
       for await (const chunk of result) {
           const text = chunk.text;
           if (text) {
               fullResponse += text;
-              // Update the last message with the accumulated text
               setMessages(prev => {
                   const newMessages = [...prev];
                   newMessages[newMessages.length - 1] = { role: 'model', text: fullResponse };
@@ -85,7 +84,7 @@ export const AIAssistant: React.FC = () => {
       }
     } catch (error) {
       console.error("Error sending message:", error);
-      setMessages(prev => [...prev, { role: 'model', text: "I'm having trouble connecting to the server right now. Please try again later.", isError: true }]);
+      setMessages(prev => [...prev, { role: 'model', text: "Erro ao processar sua solicitação. Tente novamente.", isError: true }]);
     } finally {
       setIsTyping(false);
     }
@@ -96,58 +95,65 @@ export const AIAssistant: React.FC = () => {
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(true)}
-        className={`fixed bottom-6 right-6 z-40 bg-black text-white p-4 rounded-full shadow-2xl hover:scale-110 transition-transform duration-300 flex items-center justify-center group ${isOpen ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-6 right-6 z-40 bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-xl hover:shadow-2xl transition-all duration-300 flex items-center justify-center group ${isOpen ? 'hidden' : 'flex'}`}
       >
-        <Sparkles className="w-6 h-6 mr-2 text-yellow-300" />
-        <span className="font-medium pr-1">Ask Specialist</span>
+        <Bot className="w-6 h-6 mr-2" />
+        <span className="font-medium pr-1">Nexus AI</span>
       </button>
 
       {/* Chat Interface */}
-      <div className={`fixed bottom-6 right-6 z-50 w-full max-w-[360px] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col transition-all duration-500 origin-bottom-right ${isOpen ? 'opacity-100 scale-100 h-[600px]' : 'opacity-0 scale-90 h-0 pointer-events-none'}`}>
+      <div className={`fixed bottom-6 right-6 z-50 w-full max-w-[400px] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col transition-all duration-500 origin-bottom-right border border-slate-200 ${isOpen ? 'opacity-100 scale-100 h-[600px]' : 'opacity-0 scale-90 h-0 pointer-events-none'}`}>
         
         {/* Header */}
-        <div className="bg-gradient-to-r from-gray-900 to-black p-4 flex items-center justify-between text-white">
+        <div className="bg-slate-900 p-4 flex items-center justify-between text-white border-b border-slate-800">
           <div className="flex items-center">
-            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center mr-3 backdrop-blur-sm">
-              <Sparkles className="w-4 h-4 text-yellow-300" />
+            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center mr-3">
+              <Sparkles className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h3 className="font-semibold text-sm">Apple Specialist</h3>
-              <p className="text-xs text-gray-400">Powered by Gemini AI</p>
+              <h3 className="font-bold text-sm">Nexus AI Analyst</h3>
+              <p className="text-xs text-slate-400">Online • Análise em tempo real</p>
             </div>
           </div>
-          <button 
-            onClick={() => setIsOpen(false)}
-            className="p-1 hover:bg-white/10 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-300" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setIsOpen(false)} className="p-1 hover:bg-white/10 rounded-md transition-colors text-slate-400 hover:text-white">
+                <Minimize2 className="w-4 h-4" />
+            </button>
+            <button 
+                onClick={() => setIsOpen(false)}
+                className="p-1 hover:bg-red-500/20 hover:text-red-400 rounded-md transition-colors text-slate-400"
+            >
+                <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
           {messages.map((msg, idx) => (
             <div 
               key={idx} 
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div 
-                className={`max-w-[80%] p-3 rounded-2xl text-sm leading-relaxed ${
+                className={`max-w-[85%] p-3.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
                   msg.role === 'user' 
                     ? 'bg-blue-600 text-white rounded-br-none' 
-                    : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-none'
+                    : 'bg-white text-slate-700 border border-slate-200 rounded-bl-none'
                 } ${msg.isError ? 'bg-red-50 border-red-200 text-red-600' : ''}`}
               >
-                {msg.text}
+                {msg.text.split('\n').map((line, i) => (
+                    <p key={i} className={i > 0 ? 'mt-2' : ''}>{line}</p>
+                ))}
               </div>
             </div>
           ))}
           {isTyping && (
              <div className="flex justify-start">
-               <div className="bg-white p-3 rounded-2xl rounded-bl-none shadow-sm border border-gray-100 flex items-center space-x-1">
-                 <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"></div>
-                 <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce delay-75"></div>
-                 <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce delay-150"></div>
+               <div className="bg-white p-4 rounded-2xl rounded-bl-none shadow-sm border border-slate-200 flex items-center space-x-1.5">
+                 <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce"></div>
+                 <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce delay-75"></div>
+                 <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce delay-150"></div>
                </div>
              </div>
           )}
@@ -155,23 +161,26 @@ export const AIAssistant: React.FC = () => {
         </div>
 
         {/* Input */}
-        <div className="p-4 bg-white border-t border-gray-100">
-          <div className="flex items-center bg-gray-100 rounded-full px-4 py-2 focus-within:ring-2 focus-within:ring-blue-500 focus-within:bg-white transition-all">
+        <div className="p-4 bg-white border-t border-slate-100">
+          <div className="flex items-center bg-slate-100 rounded-xl px-4 py-3 focus-within:ring-2 focus-within:ring-blue-500 focus-within:bg-white transition-all border border-transparent focus-within:border-blue-200">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-              placeholder="Ask about iPhone 16..."
-              className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-1 outline-none text-gray-800 placeholder-gray-500"
+              placeholder="Ex: Como está o faturamento de Março?"
+              className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-1 outline-none text-slate-800 placeholder-slate-400"
             />
             <button 
               onClick={handleSendMessage}
               disabled={!input.trim() || isTyping}
-              className={`p-1.5 rounded-full transition-colors ${input.trim() ? 'bg-blue-600 text-white' : 'text-gray-400 bg-gray-200'}`}
+              className={`p-2 rounded-lg transition-colors ml-2 ${input.trim() ? 'bg-blue-600 text-white hover:bg-blue-700' : 'text-slate-400 bg-slate-200'}`}
             >
               <Send className="w-4 h-4" />
             </button>
+          </div>
+          <div className="text-center mt-2">
+            <p className="text-[10px] text-slate-400">Nexus AI pode cometer erros. Verifique informações importantes.</p>
           </div>
         </div>
       </div>
